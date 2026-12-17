@@ -1,11 +1,13 @@
 // main.ts - omp-colibri: light harness around the coli executable.
 // Factory order: index -> help -> ports -> register (must finish before omp resolves --model).
-import type { ExtensionAPI } from "@oh-my-pi/pi-coding-agent";
+/** @jsxImportSource @oh-my-pi/pi-tui */
+import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
+import { col, For, signal } from "@oh-my-pi/pi-tui";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { coliPath, mergeModel, loadConfig, saveConfig, parseValue, SERVE_KEYS, GLOBAL_KEYS } from "./config.ts";
 import { type IndexedModel, indexModels, verifiedModelDir } from "./index.ts";
-import { allocatePorts, fetchSpeed, fetchModelState, loadState, probeModels, portOpen, runColi, saveState, startServer, stopServer, stopServerAsync, waitReady, type ModelState } from "./servers.ts";
+import { allocatePorts, fetchSpeed, fetchModelState, loadState, probeModels, portOpen, runColi, saveState, startServer, stopServer, stopServerAsync, waitReady, type ModelState, type Speed } from "./servers.ts";
 import { PROVIDER, extractModel, register as registerProvider } from "./provider.ts";
 import { type ColiHelp, loadHelp, ensureSub, formatFlag } from "./help.ts";
 import { checkUpdate, pullUpdate, shortSha } from "./updater.ts";
@@ -27,14 +29,14 @@ export default async function (pi: ExtensionAPI) {
 
   let ready: IndexedModel[] = []; let raw: IndexedModel[] = []; let needsConvert: IndexedModel[] = [];
   let ports: Record<string, number> = {}; const starting = new Map<string, Promise<boolean>>();
-  const startedByUs = new Set<string>(); let importing = false; let sctx: any = null;
+  const startedByUs = new Set<string>(); let importing = false; let sctx: ExtensionContext | null = null;
   let lastRawModel: unknown = null; let lastActiveId: string | null = null;
 
   const modelCfg = (id: string) => mergeModel(cfg, id);
-  const notify = (ctx: any, msg: string, type = "info") => { try { ctx?.ui?.notify?.(msg, type); } catch {} };
-  const notify2 = (msg: string, type = "info") => notify(sctx, msg, type);
+  const notify = (ctx: ExtensionContext, msg: string, type = "info") => { try { ctx?.ui?.notify?.(msg, type); } catch {} };
+  const notify2 = (msg: string, type = "info") => notify(sctx!, msg, type);
 
-  const showView = (ctx: any, title: string, lines: string[]) => {
+  const showView = (ctx: ExtensionContext, title: string, lines: string[]) => {
     try { (pi as any).appendEntry?.("colibri-view", { title, lines }); return; } catch {}
     notify(ctx, [title, ...lines].join("\n"));
   };
@@ -109,9 +111,11 @@ export default async function (pi: ExtensionAPI) {
     for (const id of startedByUs) { const port = ports[id]; if (port == null) continue; try { if ((await probeModels(port,400)).includes(id)) stopServer(coli, port); } catch {} } startedByUs.clear();
   });
 
-  try { (pi as any).registerMessageRenderer?.("colibri-view", (msg: any) => {
-    const d = msg?.details ?? msg?.data ?? {}; const lines: string[] = Array.isArray(d.lines) ? d.lines.map(String) : typeof msg?.content === "string" ? msg.content.split("\n") : [];
-    return { render: (width: number) => [`**${d.title ?? "colibri"}**`, "", ...lines].map(l => l.slice(0, width)) }; });
+  // Message renderers for custom entries
+  try {
+    (pi as any).registerMessageRenderer?.("colibri-view", (msg: any) => {
+      const d = msg?.details ?? msg?.data ?? {}; const lines: string[] = Array.isArray(d.lines) ? d.lines.map(String) : typeof msg?.content === "string" ? msg.content.split("\n") : [];
+      return { render: (width: number) => [`**${d.title ?? "colibri"}**`, "", ...lines].map(l => l.slice(0, width)) }; });
     (pi as any).registerMessageRenderer?.("colibri-settings", (msg: any) => {
       const d = msg?.details ?? msg?.data ?? {}; const modelId = d.modelId as string | null;
       const lines: string[] = modelId
@@ -120,19 +124,19 @@ export default async function (pi: ExtensionAPI) {
       return { render: (width: number) => [`**${modelId ? `colibri: ${modelId}` : "colibri settings (global)"}**`, "", ...lines].map(l => l.slice(0, width)) }; });
   } catch {}
 
-  const usage = (ctx: any) => showView(ctx, "colibri help", ["/colibri - manage colibri model servers","","commands:",
+  const usage = (ctx: ExtensionContext) => showView(ctx, "colibri help", ["/colibri - manage colibri model servers","","commands:",
     "  status                 servers, ports, settings, live t/s, update state","  rescan                 re-index models dir, import raw GGUFs, re-register",
     "  start <id|all>         start server(s)","  stop <id|all>          stop server(s)",
     "  logs <id>              last 20 lines of the server log",
-    "  settings               show global settings widget",
-    "  settings <id>          show per-model settings widget",
+    "  settings               show global settings widget (interactive)",
+    "  settings <id>          show per-model settings widget (interactive)",
     "  settings <id> <k> <v>  set cpu or ramLimit (legacy CLI)",
     "  set <key> <val>        global keys: colibriDir modelsDir basePort stopOnExit autoImport autoUpdate prewarm",
     "  set <id> <key> <val>   model keys: ram vram ramLimit gpu ctx cpu port effort reasoning name extraArgs",
     "  unset <id> <key>       remove a per-model override","  help [coli-cmd]        this page, or indexed coli help (e.g. help serve)","  update                 check origin and fast-forward this plugin","",
     "examples:","  /colibri set colibriDir /mnt/models/Tools/colibri","  /colibri set modelsDir /mnt/models/Colibri","  /colibri set lfm3-omni-2b ram 4","  /colibri settings                  # global widget","  /colibri settings lfm3-omni-2b       # model widget","  /colibri settings lfm3-omni-2b cpu 8","  /colibri settings lfm3-omni-2b ramLimit 16","  /colibri start lfm3-omni-2b", ...(help ? [`","coli commands (${Object.keys(help.commands).length}): ${Object.keys(help.commands).join(" ")}`] : [])]);
 
-  const coliHelpCmd = async (ctx: any, name: string) => {
+  const coliHelpCmd = async (ctx: ExtensionContext, name: string) => {
     const coli = coliPath(cfg); if (!help || !coli) return notify(ctx, "colibri: coli help not loaded", "warning");
     if (!(name in help.commands)) return notify(ctx, `colibri: no coli command "${name}" - try: ${Object.keys(help.commands).join(" ")}`, "warning");
     const sub = await ensureSub(coli, helpCachePath, help, name); if (!sub) return notify(ctx, `colibri: could not read help for "${name}"`, "error");
@@ -141,19 +145,123 @@ export default async function (pi: ExtensionAPI) {
     lines.push("flags:"); for (const f of Object.values(sub.flags)) lines.push(`  ${formatFlag(f)}`); showView(ctx, `coli help: ${name}`, lines);
   };
 
-  const showSettingsWidget = (ctx: any, modelId: string | null) => {
-    try {
-      (pi as any).appendEntry?.("colibri-settings", { modelId, cfg, ready, ports, modelCfg, roleRefs: roleRefs() });
-    } catch {
-      notify(ctx, "colibri: widget not supported in this omp version", "warning");
-      if (modelId) {
-        const m = ready.find(x => x.id === modelId);
-        if (m) showView(ctx, `colibri settings: ${modelId}`, formatModelSettings(m));
-        else notify(ctx, `colibri: unknown model "${modelId}"`, "error");
-      } else {
-        showView(ctx, "colibri settings (global)", formatGlobalSettings());
-      }
+  // Interactive settings widget using ctx.ui.custom()
+  const showSettingsWidget = (ctx: ExtensionContext, modelId: string | null) => {
+    if (!ctx.ui.custom) { return showView(ctx, modelId ? `colibri settings: ${modelId}` : "colibri settings (global)", modelId ? formatModelSettings(ready.find(m => m.id === modelId)!) : formatGlobalSettings()); }
+
+    const isGlobal = !modelId;
+    const targetModel = modelId ? ready.find(m => m.id === modelId) : null;
+
+    if (modelId && !targetModel) { return notify(ctx, `colibri: unknown model "${modelId}"`, "error"); }
+
+    // Build settings data
+    const settings = isGlobal ? buildGlobalSettings() : buildModelSettings(targetModel!);
+
+    ctx.ui.custom<undefined>((_ui, _theme, _keybindings, done) => {
+      const cursor = signal(0);
+      const saveAndClose = () => {
+        persistCfg();
+        if (!isGlobal) { reindex(); await allocate(); register(); }
+        done(undefined);
+      };
+
+      const toggleOrEdit = (idx: number) => {
+        const setting = settings[idx];
+        if (!setting.editable) return;
+        if (setting.type === "boolean") {
+          setting.value = !setting.value;
+          if (setting.apply) setting.apply(setting.value);
+        } else if (setting.type === "number" || setting.type === "string") {
+          // For number/string, we'd need an input dialog - for now just notify
+          ctx.ui.notify(`Use /colibri set ${isGlobal ? "" : modelId + " "}${setting.key} <value> to change`, "info");
+        }
+      };
+
+      const onKey = (key: any): boolean => {
+        switch (key.id) {
+          case "up":
+          case "k":
+            cursor.set(Math.max(0, cursor() - 1));
+            return true;
+          case "down":
+          case "j":
+            cursor.set(Math.min(settings.length - 1, cursor() + 1));
+            return true;
+          case "space":
+          case "enter":
+            toggleOrEdit(cursor());
+            return true;
+          case "escape":
+          case "q":
+            saveAndClose();
+            return true;
+          default:
+            return false;
+        }
+      };
+
+      return (
+        <col onKey={onKey}>
+          <text spans={[{ t: isGlobal ? "colibri: global settings" : `colibri: ${modelId}`, s: "accent strong" }]} />
+          <For each={settings}>
+            {(setting, index) => (
+              <text
+                spans={() => [
+                  { t: index() === cursor() ? "› " : "  ", s: "accent" },
+                  { t: setting.editable ? (setting.type === "boolean" ? (setting.value ? "[x] " : "[ ] ") : "[~] ") : "    " },
+                  { t: setting.label, s: index() === cursor() ? "strong" : undefined },
+                  { t: ` = ${setting.displayValue}`, s: "muted" },
+                ]}
+              />
+            )}
+          </For>
+          <text spans={[{ t: "↑/↓ move · space/enter toggle · esc/q save & close", s: "muted" }]} />
+        </col>
+      );
+    });
+  };
+
+  // Settings builders
+  const buildGlobalSettings = () => {
+    const settings: Array<{ label: string; key: string; type: "boolean" | "number" | "string"; value: boolean | number | string; displayValue: string; editable: boolean; apply?: (v: any) => void }> = [
+      { label: "colibriDir", key: "colibriDir", type: "string", value: cfg.colibriDir || "", displayValue: cfg.colibriDir || "(unset)", editable: false },
+      { label: "modelsDir", key: "modelsDir", type: "string", value: cfg.modelsDir || "", displayValue: cfg.modelsDir || "(unset)", editable: false },
+      { label: "basePort", key: "basePort", type: "number", value: cfg.basePort ?? 8790, displayValue: String(cfg.basePort ?? 8790), editable: true },
+      { label: "stopOnExit", key: "stopOnExit", type: "boolean", value: cfg.stopOnExit !== false, displayValue: String(cfg.stopOnExit !== false), editable: true, apply: (v: boolean) => { cfg.stopOnExit = v; } },
+      { label: "autoImport", key: "autoImport", type: "boolean", value: cfg.autoImport !== false, displayValue: String(cfg.autoImport !== false), editable: true, apply: (v: boolean) => { cfg.autoImport = v; } },
+      { label: "autoUpdate", key: "autoUpdate", type: "boolean", value: cfg.autoUpdate !== false, displayValue: String(cfg.autoUpdate !== false), editable: true, apply: (v: boolean) => { cfg.autoUpdate = v; } },
+      { label: "prewarm", key: "prewarm", type: "boolean", value: cfg.prewarm !== false, displayValue: String(cfg.prewarm !== false), editable: true, apply: (v: boolean) => { cfg.prewarm = v; } },
+      { label: "default ram (GB)", key: "defaults.ram", type: "number", value: cfg.defaults?.ram ?? 8, displayValue: `${cfg.defaults?.ram ?? 8}G`, editable: true, apply: (v: number) => { cfg.defaults ??= {}; cfg.defaults.ram = v; } },
+      { label: "default reasoning", key: "defaults.reasoning", type: "boolean", value: cfg.defaults?.reasoning !== false, displayValue: String(cfg.defaults?.reasoning !== false), editable: true, apply: (v: boolean) => { cfg.defaults ??= {}; cfg.defaults.reasoning = v; } },
+    ];
+    const roleModels = roleRefs();
+    if (roleModels.length) settings.push({ label: "role models", key: "", type: "string", value: roleModels.join(", "), displayValue: roleModels.join(", "), editable: false });
+    return settings;
+  };
+
+  const buildModelSettings = (m: IndexedModel) => {
+    const mc = modelCfg(m.id); const port = ports[m.id];
+    const settings: Array<{ label: string; key: string; type: "boolean" | "number" | "string"; value: boolean | number | string; displayValue: string; editable: boolean; apply?: (v: any) => void }> = [
+      { label: "id", key: "", type: "string", value: m.id, displayValue: m.id, editable: false },
+      { label: "port", key: "port", type: "number", value: port ?? 0, displayValue: port ? String(port) : "(auto)", editable: false },
+      { label: "dir", key: "", type: "string", value: m.dir, displayValue: m.dir, editable: false },
+      { label: "contextLength", key: "", type: "string", value: String(m.contextLength ?? "?"), displayValue: String(m.contextLength ?? "?"), editable: false },
+      { label: "vision", key: "", type: "string", value: m.mmproj ? "yes" : "no", displayValue: m.mmproj ? "yes" : "no", editable: false },
+      { label: "ram (GB)", key: "ram", type: "number", value: mc.ram ?? cfg.defaults?.ram ?? 8, displayValue: `${mc.ram ?? cfg.defaults?.ram ?? 8}G`, editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].ram = v; } },
+      { label: "vram (GB)", key: "vram", type: "number", value: mc.vram ?? 0, displayValue: mc.vram ? `${mc.vram}G` : "auto", editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].vram = v || undefined; } },
+      { label: "ramLimit (GB)", key: "ramLimit", type: "number", value: mc.ramLimit ?? 0, displayValue: mc.ramLimit ? `${mc.ramLimit}G` : "unlimited", editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].ramLimit = v || undefined; } },
+      { label: "cpu threads", key: "cpu", type: "number", value: mc.cpu ?? 0, displayValue: mc.cpu ? String(mc.cpu) : "auto", editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].cpu = v || undefined; } },
+      { label: "gpu", key: "gpu", type: "string", value: mc.gpu || "", displayValue: mc.gpu || "auto", editable: true, apply: (v: string) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].gpu = v || undefined; } },
+      { label: "ctx", key: "ctx", type: "number", value: mc.ctx ?? m.contextLength ?? 0, displayValue: String(mc.ctx ?? m.contextLength ?? "?"), editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].ctx = v || undefined; } },
+      { label: "effort", key: "effort", type: "string", value: mc.effort || "", displayValue: mc.effort || "auto", editable: true, apply: (v: string) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].effort = v || undefined; } },
+      { label: "reasoning", key: "reasoning", type: "boolean", value: mc.reasoning !== false, displayValue: String(mc.reasoning !== false), editable: true, apply: (v: boolean) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].reasoning = v; } },
+      { label: "name", key: "name", type: "string", value: mc.name || "", displayValue: mc.name || m.id, editable: true, apply: (v: string) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].name = v || undefined; } },
+    ];
+    if (port) {
+      const s = state.owned[m.id] ? "owned (we started)" : "external";
+      settings.push({ label: "server", key: "", type: "string", value: s, displayValue: s, editable: false });
     }
+    return settings;
   };
 
   const formatGlobalSettings = (): string[] => {
@@ -192,13 +300,13 @@ export default async function (pi: ExtensionAPI) {
       `extraArgs: ${mc.extraArgs ? JSON.stringify(mc.extraArgs) : "[]"}`,
     ];
     if (port) {
-      const state = state.owned[m.id] ? "owned (we started)" : "external";
-      lines.push(`server: ${state}`);
+      const s = state.owned[m.id] ? "owned (we started)" : "external";
+      lines.push(`server: ${s}`);
     }
     return lines;
   };
 
-  const statusCmd = async (ctx: any) => {
+  const statusCmd = async (ctx: ExtensionContext) => {
     const lines: string[] = [`colibri: ${cfg.colibriDir || "(colibriDir unset)"} | models: ${cfg.modelsDir || "(modelsDir unset)"}`];
     if (configError) lines.push(`CONFIG ERROR: ${configError}`);
     if (!coliPath(cfg) && !configError) lines.push(`coli executable not found under ${cfg.colibriDir}`);
@@ -208,18 +316,18 @@ export default async function (pi: ExtensionAPI) {
     const results = await Promise.all(ready.map(async (m) => {
       const mc = modelCfg(m.id); const port = ports[m.id];
       if (!port) return { m, mc, port, up: false, speed: null as Speed | null, state: null as ModelState | null };
-      const [ids, speed, state] = await Promise.all([
+      const [ids, speed, st] = await Promise.all([
         probeModels(port, STATUS_TIMEOUT),
         fetchSpeed(port, STATUS_TIMEOUT),
         fetchModelState(port, m.id, STATUS_TIMEOUT),
       ]);
       const up = ids.includes(m.id);
-      return { m, mc, port, up, speed: up ? speed : null, state: up ? state : null };
+      return { m, mc, port, up, speed: up ? speed : null, state: up ? st : null };
     }));
 
     for (const r of results) {
-      const { m, mc, port, up, speed, state } = r;
-      const statusStr = state ? ` [${state.status}${state.tps != null ? ` ${state.tps}t/s` : ""}${state.cpuPercent != null ? ` cpu${state.cpuPercent}%` : ""}${state.ramUsedGB != null ? ` ram${state.ramUsedGB}G` : ""}${state.vramUsedGB != null ? ` vram${state.vramUsedGB}G` : ""}${state.contextUsed != null && state.contextTotal != null ? ` ctx${state.contextUsed}/${state.contextTotal}` : ""}]` : "";
+      const { m, mc, port, up, speed, state: st } = r;
+      const statusStr = st ? ` [${st.status}${st.tps != null ? ` ${st.tps}t/s` : ""}${st.cpuPercent != null ? ` cpu${st.cpuPercent}%` : ""}${st.ramUsedGB != null ? ` ram${st.ramUsedGB}G` : ""}${st.vramUsedGB != null ? ` vram${st.vramUsedGB}G` : ""}${st.contextUsed != null && st.contextTotal != null ? ` ctx${st.contextUsed}/${st.contextTotal}` : ""}]` : "";
       const flags = [`port=${port ?? "?"}`, up ? "UP" : "down", speed ? `t/s=${speed.tps ?? "-"}` : null,
         mc.ram != null ? `ram=${mc.ram}G` : null, mc.vram != null ? `vram=${mc.vram}G` : null, mc.ramLimit != null ? `ramLimit=${mc.ramLimit}G` : null,
         mc.cpu != null ? `cpu=${mc.cpu}` : null, mc.gpu ? `gpu=${mc.gpu}` : null,
@@ -235,14 +343,14 @@ export default async function (pi: ExtensionAPI) {
     showView(ctx, "colibri status", lines);
   };
 
-  const requireReady = (ctx: any, id?: string): IndexedModel | null => {
+  const requireReady = (ctx: ExtensionContext, id?: string): IndexedModel | null => {
     if (!id) { notify(ctx, "colibri: missing model id - see /colibri status", "error"); return null; }
     const m = ready.find(x => x.id===id); if (!m) { notify(ctx, `colibri: unknown model "${id}" - see /colibri status`, "error"); return null; } return m;
   };
 
   pi.registerCommand("colibri", {
     description: "Manage colibri servers: status, start/stop, import, per-model settings",
-    handler: async (args: string, ctx: any) => {
+    handler: async (args: string, ctx: ExtensionContext) => {
       const parts = args.trim().split(/\s+/).filter(Boolean);
       if (parts.includes("--help") || parts.includes("-h")) return usage(ctx);
       const [cmd, a1, a2, ...rest] = parts;
@@ -255,8 +363,6 @@ export default async function (pi: ExtensionAPI) {
             if (!existsSync(logPath)) return notify(ctx, `colibri: no log yet at ${logPath}`, "warning");
             showView(ctx, `log: ${a1}`, readFileSync(logPath,"utf8").split("\n").filter(l => l.trim()).slice(-20)); return; }
           case "settings": {
-            // Widget popup: /colibri settings [model-id] [key] [value]
-            // No args = global settings widget; model-id only = per-model widget; all three = set value
             if (!a1) { return showSettingsWidget(ctx, null); }
             if (!a2) { return showSettingsWidget(ctx, a1); }
             if (rest.length === 0) { return showSettingsWidget(ctx, a1); }
