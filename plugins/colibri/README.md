@@ -1,6 +1,7 @@
 # colibri
 
 [![Marketplace](https://img.shields.io/badge/marketplace-d5i--omp-blue?style=flat-square)](https://github.com/D5-Interactive/d5i-omp)
+[![Version](https://img.shields.io/badge/version-0.1.1-orange?style=flat-square)]()
 
 A light, adaptive omp plugin that harnesses the `coli` local-model runtime.
 It indexes coli's help pages and your models directory, auto-imports raw

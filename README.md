@@ -12,9 +12,9 @@ omp plugin marketplace add D5-Interactive/d5i-omp
 
 ## Available plugins
 
-| Plugin | Description |
-|--------|-------------|
-| [colibri](plugins/colibri) | Colibri local-server provider for omp: auto-index, auto-import, dynamic multi-server lifecycle, per-model resource/effort config |
+| Plugin | Version | Description |
+|--------|---------|-------------|
+| [colibri](plugins/colibri) | 0.1.1 | Colibri local-server provider for omp: auto-index, auto-import, dynamic multi-server lifecycle, per-model resource/effort config |
 
 ## Install a plugin
 
