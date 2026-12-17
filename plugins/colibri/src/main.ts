@@ -126,8 +126,8 @@ export default async function (pi: ExtensionAPI) {
     "  status                 servers, ports, settings, live t/s, update state","  rescan                 re-index models dir, import raw GGUFs, re-register",
     "  start <id|all>         start server(s)","  stop <id|all>          stop server(s)",
     "  logs <id>              last 20 lines of the server log",
-    "  settings               show global settings widget (interactive)",
-    "  settings <id>          show per-model settings widget (interactive)",
+    "  settings               show global settings widget",
+    "  settings <id>          show per-model settings widget",
     "  settings <id> <k> <v>  set cpu or ramLimit (legacy CLI)",
     "  set <key> <val>        global keys: colibriDir modelsDir basePort stopOnExit autoImport autoUpdate prewarm",
     "  set <id> <key> <val>   model keys: ram vram ramLimit gpu ctx cpu port effort reasoning name extraArgs",
@@ -143,131 +143,22 @@ export default async function (pi: ExtensionAPI) {
     lines.push("flags:"); for (const f of Object.values(sub.flags)) lines.push(`  ${formatFlag(f)}`); showView(ctx, `coli help: ${name}`, lines);
   };
 
-  // Interactive settings widget using ctx.ui.custom() with pi-tui nodes (non-JSX)
+  // Settings widget using ctx.ui.setWidget (simple list widget)
   const showSettingsWidget = (ctx: ExtensionContext, modelId: string | null) => {
-    if (!ctx.ui.custom) { return showView(ctx, modelId ? `colibri settings: ${modelId}` : "colibri settings (global)", modelId ? formatModelSettings(ready.find(m => m.id === modelId)!) : formatGlobalSettings()); }
-
     const isGlobal = !modelId;
     const targetModel = modelId ? ready.find(m => m.id === modelId) : null;
 
     if (modelId && !targetModel) { return notify(ctx, `colibri: unknown model "${modelId}"`, "error"); }
 
-    // Build settings data
-    const settings = isGlobal ? buildGlobalSettings() : buildModelSettings(targetModel!);
+    const lines = isGlobal ? formatGlobalSettings() : formatModelSettings(targetModel!);
+    const title = isGlobal ? "colibri settings (global)" : `colibri: ${modelId}`;
 
-    ctx.ui.custom<undefined>((_ui, _theme, _keybindings, done) => {
-      const cursor = signal(0);
-      const saveAndClose = () => {
-        persistCfg();
-        if (!isGlobal) { reindex(); allocate().then(() => register()); }
-        done(undefined);
-      };
-
-      const toggleOrEdit = (idx: number) => {
-        const setting = settings[idx];
-        if (!setting.editable) return;
-        if (setting.type === "boolean") {
-          setting.value = !setting.value;
-          if (setting.apply) setting.apply(setting.value);
-        } else if (setting.type === "number" || setting.type === "string") {
-          ctx.ui.notify(`Use /colibri set ${isGlobal ? "" : modelId + " "}${setting.key} <value> to change`, "info");
-        }
-      };
-
-      const onKey = (key: any): boolean => {
-        switch (key.id) {
-          case "up":
-          case "k":
-            cursor.set(Math.max(0, cursor() - 1));
-            return true;
-          case "down":
-          case "j":
-            cursor.set(Math.min(settings.length - 1, cursor() + 1));
-            return true;
-          case "space":
-          case "enter":
-            toggleOrEdit(cursor());
-            return true;
-          case "escape":
-          case "q":
-            saveAndClose();
-            return true;
-          default:
-            return false;
-        }
-      };
-
-      // Build pi-tui nodes manually (non-JSX)
-      const { col, For, text, KeyEvent } = pi.pi.tui ?? {};
-      if (!col || !For || !text) { return done(undefined); }
-
-      const rows: any[] = [
-        text({ spans: [{ t: isGlobal ? "colibri: global settings" : `colibri: ${modelId}`, s: "accent strong" }] }),
-      ];
-
-      for (let i = 0; i < settings.length; i++) {
-        const setting = settings[i];
-        rows.push(
-          text({
-            spans: () => [
-              { t: i === cursor() ? "› " : "  ", s: "accent" },
-              { t: setting.editable ? (setting.type === "boolean" ? (setting.value ? "[x] " : "[ ] ") : "[~] ") : "    " },
-              { t: setting.label, s: i === cursor() ? "strong" : undefined },
-              { t: ` = ${setting.displayValue}`, s: "muted" },
-            ],
-          })
-        );
-      }
-
-      rows.push(
-        text({ spans: [{ t: "↑/↓ move · space/enter toggle · esc/q save & close", s: "muted" }] })
-      );
-
-      return col({ onKey }, ...rows);
-    });
-  });
-
-  // Settings builders
-  const buildGlobalSettings = () => {
-    const settings: Array<{ label: string; key: string; type: "boolean" | "number" | "string"; value: boolean | number | string; displayValue: string; editable: boolean; apply?: (v: any) => void }> = [
-      { label: "colibriDir", key: "colibriDir", type: "string", value: cfg.colibriDir || "", displayValue: cfg.colibriDir || "(unset)", editable: false },
-      { label: "modelsDir", key: "modelsDir", type: "string", value: cfg.modelsDir || "", displayValue: cfg.modelsDir || "(unset)", editable: false },
-      { label: "basePort", key: "basePort", type: "number", value: cfg.basePort ?? 8790, displayValue: String(cfg.basePort ?? 8790), editable: true },
-      { label: "stopOnExit", key: "stopOnExit", type: "boolean", value: cfg.stopOnExit !== false, displayValue: String(cfg.stopOnExit !== false), editable: true, apply: (v: boolean) => { cfg.stopOnExit = v; } },
-      { label: "autoImport", key: "autoImport", type: "boolean", value: cfg.autoImport !== false, displayValue: String(cfg.autoImport !== false), editable: true, apply: (v: boolean) => { cfg.autoImport = v; } },
-      { label: "autoUpdate", key: "autoUpdate", type: "boolean", value: cfg.autoUpdate !== false, displayValue: String(cfg.autoUpdate !== false), editable: true, apply: (v: boolean) => { cfg.autoUpdate = v; } },
-      { label: "prewarm", key: "prewarm", type: "boolean", value: cfg.prewarm !== false, displayValue: String(cfg.prewarm !== false), editable: true, apply: (v: boolean) => { cfg.prewarm = v; } },
-      { label: "default ram (GB)", key: "defaults.ram", type: "number", value: cfg.defaults?.ram ?? 8, displayValue: `${cfg.defaults?.ram ?? 8}G`, editable: true, apply: (v: number) => { cfg.defaults ??= {}; cfg.defaults.ram = v; } },
-      { label: "default reasoning", key: "defaults.reasoning", type: "boolean", value: cfg.defaults?.reasoning !== false, displayValue: String(cfg.defaults?.reasoning !== false), editable: true, apply: (v: boolean) => { cfg.defaults ??= {}; cfg.defaults.reasoning = v; } },
-    ];
-    const roleModels = roleRefs();
-    if (roleModels.length) settings.push({ label: "role models", key: "", type: "string", value: roleModels.join(", "), displayValue: roleModels.join(", "), editable: false });
-    return settings;
-  };
-
-  const buildModelSettings = (m: IndexedModel) => {
-    const mc = modelCfg(m.id); const port = ports[m.id];
-    const settings: Array<{ label: string; key: string; type: "boolean" | "number" | "string"; value: boolean | number | string; displayValue: string; editable: boolean; apply?: (v: any) => void }> = [
-      { label: "id", key: "", type: "string", value: m.id, displayValue: m.id, editable: false },
-      { label: "port", key: "port", type: "number", value: port ?? 0, displayValue: port ? String(port) : "(auto)", editable: false },
-      { label: "dir", key: "", type: "string", value: m.dir, displayValue: m.dir, editable: false },
-      { label: "contextLength", key: "", type: "string", value: String(m.contextLength ?? "?"), displayValue: String(m.contextLength ?? "?"), editable: false },
-      { label: "vision", key: "", type: "string", value: m.mmproj ? "yes" : "no", displayValue: m.mmproj ? "yes" : "no", editable: false },
-      { label: "ram (GB)", key: "ram", type: "number", value: mc.ram ?? cfg.defaults?.ram ?? 8, displayValue: `${mc.ram ?? cfg.defaults?.ram ?? 8}G`, editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].ram = v; } },
-      { label: "vram (GB)", key: "vram", type: "number", value: mc.vram ?? 0, displayValue: mc.vram ? `${mc.vram}G` : "auto", editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].vram = v || undefined; } },
-      { label: "ramLimit (GB)", key: "ramLimit", type: "number", value: mc.ramLimit ?? 0, displayValue: mc.ramLimit ? `${mc.ramLimit}G` : "unlimited", editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].ramLimit = v || undefined; } },
-      { label: "cpu threads", key: "cpu", type: "number", value: mc.cpu ?? 0, displayValue: mc.cpu ? String(mc.cpu) : "auto", editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].cpu = v || undefined; } },
-      { label: "gpu", key: "gpu", type: "string", value: mc.gpu || "", displayValue: mc.gpu || "auto", editable: true, apply: (v: string) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].gpu = v || undefined; } },
-      { label: "ctx", key: "ctx", type: "number", value: mc.ctx ?? m.contextLength ?? 0, displayValue: String(mc.ctx ?? m.contextLength ?? "?"), editable: true, apply: (v: number) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].ctx = v || undefined; } },
-      { label: "effort", key: "effort", type: "string", value: mc.effort || "", displayValue: mc.effort || "auto", editable: true, apply: (v: string) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].effort = v || undefined; } },
-      { label: "reasoning", key: "reasoning", type: "boolean", value: mc.reasoning !== false, displayValue: String(mc.reasoning !== false), editable: true, apply: (v: boolean) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].reasoning = v; } },
-      { label: "name", key: "name", type: "string", value: mc.name || "", displayValue: mc.name || m.id, editable: true, apply: (v: string) => { cfg.models ??= {}; cfg.models[m.id] ??= {}; cfg.models[m.id].name = v || undefined; } },
-    ];
-    if (port) {
-      const s = state.owned[m.id] ? "owned (we started)" : "external";
-      settings.push({ label: "server", key: "", type: "string", value: s, displayValue: s, editable: false });
-    }
-    return settings;
+    // Use setWidget for simple list display
+    try { ctx.ui.setWidget?.("colibri-settings", lines); } catch {}
+    // Also append entry for message renderer
+    try { (pi as any).appendEntry?.("colibri-settings", { modelId, cfg, ready, ports, modelCfg, roleRefs: roleRefs() }); } catch {}
+    // Fallback to text view
+    showView(ctx, title, lines);
   };
 
   const formatGlobalSettings = (): string[] => {
