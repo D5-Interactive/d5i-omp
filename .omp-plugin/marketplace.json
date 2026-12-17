@@ -6,7 +6,7 @@
       "name": "colibri",
       "version": "0.1.1",
       "description": "Colibri local-server provider for omp: auto-index, auto-import, dynamic multi-server lifecycle, per-model resource/effort config",
-      "path": "plugins/colibri"
+      "source": "./plugins/colibri"
     }
   ]
 }
