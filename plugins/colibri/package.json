@@ -1,6 +1,6 @@
 {
   "name": "colibri",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "type": "module",
   "description": "Colibri local-server provider for omp: auto-index, auto-import, dynamic multi-server lifecycle, per-model resource/effort config",
   "scripts": {
