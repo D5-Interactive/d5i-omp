@@ -1,6 +1,6 @@
 {
-  "owner": "D5-Interactive",
   "name": "d5i-omp",
+  "owner": { "name": "D5-Interactive" },
   "plugins": [
     {
       "name": "colibri",
