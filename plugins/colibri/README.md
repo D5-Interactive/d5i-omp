@@ -1,8 +1,5 @@
 # colibri
 
-[![GitHub release](https://img.shields.io/github/v/release/D5-Interactive/d5i-omp?label=release&style=flat-square)](https://github.com/D5-Interactive/d5i-omp/releases)
-[![GitHub actions](https://img.shields.io/github/actions/workflow/status/D5-Interactive/d5i-omp/release.yml?label=workflow&style=flat-square)](https://github.com/D5-Interactive/d5i-omp/actions)
-[![License](https://img.shields.io/github/license/D5-Interactive/d5i-omp?style=flat-square)](https://github.com/D5-Interactive/d5i-omp/blob/main/LICENSE)
 [![Marketplace](https://img.shields.io/badge/marketplace-d5i--omp-blue?style=flat-square)](https://github.com/D5-Interactive/d5i-omp)
 
 A light, adaptive omp plugin that harnesses the `coli` local-model runtime.
