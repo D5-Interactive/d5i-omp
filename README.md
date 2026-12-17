@@ -19,12 +19,12 @@ omp plugin marketplace add D5-Interactive/d5i-omp
 ## Install a plugin
 
 ```sh
-omp plugin install colibri@d5i-omp
+omp plugin install <plugin-name>@d5i-omp
 ```
 
 Inside omp:
 ```
 /marketplace add D5-Interactive/d5i-omp
-/marketplace install colibri@d5i-omp
+/marketplace install <plugin-name>@d5i-omp
 /reload-plugins
 ```
