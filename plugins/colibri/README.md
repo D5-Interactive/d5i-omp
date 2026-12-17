@@ -57,14 +57,43 @@ indexed `coli serve` flags).
 ## Commands
 
 ```sh
-/colibri status                 servers, ports, per-model settings, update state
+/colibri status                 servers, ports, per-model settings, live t/s, model state, update state
 /colibri rescan                 re-index models, import raw GGUFs, re-register
 /colibri start <id|all>         start server(s)
 /colibri stop <id|all>          stop server(s)
+/colibri logs <id>              last 20 lines of the server log
+/colibri settings <id> <cpu|ramLimit> <val>  set CPU threads or RAM limit (GB)
 /colibri set <id> <key> <val>   e.g. /colibri set qwen4-35b-iq3 ram 16
-/colibri unset <id> <key>       drop an override
+/colibri unset <id> <key>       drop a per-model override
 /colibri help [coli-cmd]        this page, or indexed coli help (e.g. help serve)
 /colibri update                 check origin and fast-forward this plugin
+```
+
+### Per-model settings (via `set` or `settings`)
+
+| Key | Description |
+|-----|-------------|
+| `ram` | Model RAM budget (GB) — passed as `--ram` |
+| `vram` | VRAM budget (GB, 0=auto) — passed as `--vram` |
+| `ramLimit` | Hard RAM limit (GB, 0=unlimited) — passed as `--ram-limit` |
+| `cpu` | CPU thread count — passed as `--threads` |
+| `gpu` | GPU devices: `auto`, `none`, or `0,1` — passed as `--gpu` |
+| `ctx` | Context window size — passed as `--ctx` |
+| `port` | Fixed port (triggers restart) |
+| `effort` | Reasoning effort: `off`..`max`,`auto` |
+| `reasoning` | Enable reasoning: `true`/`false` |
+| `name` | Display name in model list |
+| `extraArgs` | JSON array of extra `coli serve` flags |
+
+## Examples
+
+```sh
+/colibri set colibriDir /mnt/models/Tools/colibri
+/colibri set modelsDir /mnt/models/Colibri
+/colibri set lfm3-omni-2b ram 4
+/colibri settings lfm3-omni-2b cpu 8
+/colibri settings lfm3-omni-2b ramLimit 16
+/colibri start lfm3-omni-2b
 ```
 
 ## How it works

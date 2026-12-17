@@ -3,7 +3,7 @@ import { join } from "node:path";
 
 export interface ModelCfg {
   ram?: number; vram?: number; gpu?: string; ctx?: number;
-  effort?: string; reasoning?: boolean; port?: number;
+  cpu?: number; ramLimit?: number; effort?: string; reasoning?: boolean; port?: number;
   name?: string; extraArgs?: string[];
 }
 
@@ -14,7 +14,7 @@ export interface PluginCfg {
 }
 
 export const EFFORTS = ["off","minimal","low","medium","high","xhigh","max","auto"];
-export const SERVE_KEYS = ["ram","vram","gpu","ctx","port","extraArgs"];
+export const SERVE_KEYS = ["ram","vram","ramLimit","gpu","ctx","cpu","port","extraArgs"];
 export const GLOBAL_KEYS = ["colibriDir","modelsDir","basePort","stopOnExit","autoImport","autoUpdate","prewarm"] as const;
 
 export function coliPath(cfg: PluginCfg): string | null {
@@ -53,6 +53,14 @@ export function parseValue(key: string, rawVal: string): unknown {
   }
   if (key === "vram") {
     const n = Number(rawVal); if (!Number.isInteger(n) || n < 0) throw new Error("vram must be an integer >= 0 (GB, 0=auto)");
+    return n;
+  }
+  if (key === "ramLimit") {
+    const n = Number(rawVal); if (!Number.isInteger(n) || n < 0) throw new Error("ramLimit must be an integer >= 0 (GB, 0=unlimited)");
+    return n;
+  }
+  if (key === "cpu") {
+    const n = Number(rawVal); if (!Number.isInteger(n) || n <= 0) throw new Error("cpu must be a positive integer (threads)");
     return n;
   }
   if (key === "gpu") {

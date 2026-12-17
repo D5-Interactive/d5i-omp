@@ -40,6 +40,39 @@ export async function fetchSpeed(port: number, timeoutMs = 800): Promise<Speed |
   } catch { return null; }
 }
 
+export interface ModelState {
+  id: string;
+  status: "loading" | "ready" | "processing" | "thinking" | "idle" | "error";
+  tps?: number;
+  cpuPercent?: number;
+  ramUsedGB?: number;
+  vramUsedGB?: number;
+  contextUsed?: number;
+  contextTotal?: number;
+}
+export async function fetchModelState(port: number, modelId: string, timeoutMs = 800): Promise<ModelState | null> {
+  if (!port || port <= 0) return null;
+  try {
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), timeoutMs);
+    const r = await fetch(`http://127.0.0.1:${port}/v1/models`, { signal: ac.signal }); clearTimeout(t);
+    if (!r.ok) return null;
+    const j: any = await r.json();
+    const models = j?.data ?? j?.models ?? [];
+    const m = models.find((x: any) => String(x?.id ?? x?.name ?? "") === modelId);
+    if (!m) return { id: modelId, status: "idle" };
+    const status = m.status ?? m.state ?? "ready";
+    return {
+      id: modelId,
+      status: status === "loading" ? "loading" : status === "generating" ? "processing" : status === "thinking" ? "thinking" : "ready",
+      cpuPercent: m.cpu_percent ?? m.cpuPercent,
+      ramUsedGB: m.ram_used_gb ?? m.ramUsedGB,
+      vramUsedGB: m.vram_used_gb ?? m.vramUsedGB,
+      contextUsed: m.context_used ?? m.contextUsed,
+      contextTotal: m.context_total ?? m.contextTotal ?? m.max_context_length,
+    };
+  } catch { return null; }
+}
+
 export function portOpen(port: number): Promise<boolean> {
   return new Promise(res => { if (!port || port <= 0) return res(false);
     const s = connect(port,"127.0.0.1"); const done = (v: boolean) => { s.destroy(); res(v); };
@@ -73,6 +106,8 @@ export function startServer(coli: string, m: IndexedModel, mc: ModelCfg, port: n
   const flag = (name: string, value?: string) => { if (serve && !serve[name]) { skipped.push(`--${name}`); return; } args.push(`--${name}`); if (value!==undefined) args.push(value); };
   if (mc.ram != null) flag("ram",String(mc.ram)); if (mc.vram != null) flag("vram",String(mc.vram));
   if (mc.gpu) flag("gpu",mc.gpu); if (mc.ctx != null) flag("ctx",String(mc.ctx));
+  if (mc.cpu != null) args.push("--threads", String(mc.cpu));
+  if (mc.ramLimit != null) args.push("--ram-limit", String(mc.ramLimit));
   args.push(...(mc.extraArgs ?? []));
   try {
     const logPath = `/tmp/omp-colibri-${m.id}.log`, note = skipped.length ? ` [skipped, not in coli serve --help: ${skipped.join(" ")}]` : "";

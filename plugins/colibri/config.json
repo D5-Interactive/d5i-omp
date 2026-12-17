@@ -16,7 +16,9 @@
     },
     "lfm3-omni-2b": {
       "ram": 2,
-      "ctx": 16384
+      "ctx": 16384,
+      "cpu": 8,
+      "ramLimit": 16
     },
     "qwen3-coder-30b": {
       "ram": 24,

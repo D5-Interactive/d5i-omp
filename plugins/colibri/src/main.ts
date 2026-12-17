@@ -5,7 +5,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { coliPath, mergeModel, loadConfig, saveConfig, parseValue, SERVE_KEYS, GLOBAL_KEYS } from "./config.ts";
 import { type IndexedModel, indexModels, verifiedModelDir } from "./index.ts";
-import { allocatePorts, fetchSpeed, loadState, probeModels, portOpen, runColi, saveState, startServer, stopServer, stopServerAsync, waitReady } from "./servers.ts";
+import { allocatePorts, fetchSpeed, fetchModelState, loadState, probeModels, portOpen, runColi, saveState, startServer, stopServer, stopServerAsync, waitReady, type ModelState } from "./servers.ts";
 import { PROVIDER, extractModel, register as registerProvider } from "./provider.ts";
 import { type ColiHelp, loadHelp, ensureSub, formatFlag } from "./help.ts";
 import { checkUpdate, pullUpdate, shortSha } from "./updater.ts";
@@ -117,10 +117,11 @@ export default async function (pi: ExtensionAPI) {
   const usage = (ctx: any) => showView(ctx, "colibri help", ["/colibri - manage colibri model servers","","commands:",
     "  status                 servers, ports, settings, live t/s, update state","  rescan                 re-index models dir, import raw GGUFs, re-register",
     "  start <id|all>         start server(s)","  stop <id|all>          stop server(s)",
-    "  logs <id>              last 20 lines of the server log","  set <key> <val>        global keys: colibriDir modelsDir basePort stopOnExit autoImport autoUpdate prewarm",
-    "  set <id> <key> <val>   model keys: ram vram gpu ctx port effort reasoning name extraArgs",
+    "  logs <id>              last 20 lines of the server log","  settings <id> <cpu|ramLimit> <val>  set cpu threads or ram limit (GB)",
+    "  set <key> <val>        global keys: colibriDir modelsDir basePort stopOnExit autoImport autoUpdate prewarm",
+    "  set <id> <key> <val>   model keys: ram vram ramLimit gpu ctx cpu port effort reasoning name extraArgs",
     "  unset <id> <key>       remove a per-model override","  help [coli-cmd]        this page, or indexed coli help (e.g. help serve)","  update                 check origin and fast-forward this plugin","",
-    "examples:","  /colibri set colibriDir /mnt/models/Tools/colibri","  /colibri set modelsDir /mnt/models/Colibri","  /colibri set lfm3-omni-2b ram 4","  /colibri start lfm3-omni-2b", ...(help ? [`","coli commands (${Object.keys(help.commands).length}): ${Object.keys(help.commands).join(" ")}`] : [])]);
+    "examples:","  /colibri set colibriDir /mnt/models/Tools/colibri","  /colibri set modelsDir /mnt/models/Colibri","  /colibri set lfm3-omni-2b ram 4","  /colibri settings lfm3-omni-2b cpu 8","  /colibri settings lfm3-omni-2b ramLimit 16","  /colibri start lfm3-omni-2b", ...(help ? [`","coli commands (${Object.keys(help.commands).length}): ${Object.keys(help.commands).join(" ")}`] : [])]);
 
   const coliHelpCmd = async (ctx: any, name: string) => {
     const coli = coliPath(cfg); if (!help || !coli) return notify(ctx, "colibri: coli help not loaded", "warning");
@@ -135,11 +136,18 @@ export default async function (pi: ExtensionAPI) {
     const lines: string[] = [`colibri: ${cfg.colibriDir || "(colibriDir unset)"} | models: ${cfg.modelsDir || "(modelsDir unset)"}`];
     if (configError) lines.push(`CONFIG ERROR: ${configError}`);
     if (!coliPath(cfg) && !configError) lines.push(`coli executable not found under ${cfg.colibriDir}`);
-    for (const m of ready) { const mc = modelCfg(m.id); const port = ports[m.id]; const up = port != null && (await probeModels(port,500)).includes(m.id);
-      const speed = up ? await fetchSpeed(port!) : null; const flags = [`port=${port ?? "?"}`, up ? "UP" : "down", speed ? `t/s=${speed.tps ?? "-"}` : null,
-        mc.ram != null ? `ram=${mc.ram}G` : null, mc.vram != null ? `vram=${mc.vram}G` : null, mc.gpu ? `gpu=${mc.gpu}` : null,
+    for (const m of ready) {
+      const mc = modelCfg(m.id); const port = ports[m.id];
+      const up = port != null && (await probeModels(port,500)).includes(m.id);
+      const speed = up ? await fetchSpeed(port!) : null;
+      const state = up ? await fetchModelState(port!, m.id) : null;
+      const statusStr = state ? ` [${state.status}${state.tps != null ? ` ${state.tps}t/s` : ""}${state.cpuPercent != null ? ` cpu${state.cpuPercent}%` : ""}${state.ramUsedGB != null ? ` ram${state.ramUsedGB}G` : ""}${state.vramUsedGB != null ? ` vram${state.vramUsedGB}G` : ""}${state.contextUsed != null && state.contextTotal != null ? ` ctx${state.contextUsed}/${state.contextTotal}` : ""}]` : "";
+      const flags = [`port=${port ?? "?"}`, up ? "UP" : "down", speed ? `t/s=${speed.tps ?? "-"}` : null,
+        mc.ram != null ? `ram=${mc.ram}G` : null, mc.vram != null ? `vram=${mc.vram}G` : null, mc.ramLimit != null ? `ramLimit=${mc.ramLimit}G` : null,
+        mc.cpu != null ? `cpu=${mc.cpu}` : null, mc.gpu ? `gpu=${mc.gpu}` : null,
         `ctx=${mc.ctx ?? m.contextLength ?? "?"}`, mc.effort ? `effort=${mc.effort}` : null, `reasoning=${mc.reasoning !== false}`, m.mmproj ? "vision" : null].filter(Boolean).join("  ");
-      lines.push(`  ${m.id}: ${flags}`); }
+      lines.push(`  ${m.id}: ${flags}${statusStr}`);
+    }
     if (raw.length) lines.push(`  pending import: ${raw.map(r => r.id).join(", ")}`);
     const hint = convertHint(); if (hint) lines.push(`  ${hint}`);
     lines.push(`  coli help index: ${Object.keys(help?.commands??{}).length} commands, serve ${Object.keys(help?.subs.serve?.flags??{}).length} flags`);
@@ -168,6 +176,20 @@ export default async function (pi: ExtensionAPI) {
           case "logs": { if (!a1) return usage(ctx); if (!requireReady(ctx, a1)) return; const logPath = `/tmp/omp-colibri-${a1}.log`;
             if (!existsSync(logPath)) return notify(ctx, `colibri: no log yet at ${logPath}`, "warning");
             showView(ctx, `log: ${a1}`, readFileSync(logPath,"utf8").split("\n").filter(l => l.trim()).slice(-20)); return; }
+          case "settings": {
+            if (!a1 || !a2 || rest.length === 0) return usage(ctx);
+            const m = requireReady(ctx, a1); if (!m) return;
+            if (!["cpu", "ramLimit"].includes(a2)) return notify(ctx, `colibri: settings key must be cpu or ramLimit`, "error");
+            const parsed = parseValue(a2, rest.join(" "));
+            cfg.models ??= {}; cfg.models[m.id] ??= {}; (cfg.models[m.id] as any)[a2] = parsed; if (!Object.keys(cfg.models[m.id]).length) delete cfg.models[m.id]; persistCfg();
+            notify(ctx, `colibri: ${m.id}.${a2} = ${JSON.stringify(parsed)}`);
+            const port = ports[m.id]; const coli = coliPath(cfg);
+            if (coli && port != null && (await probeModels(port,600)).includes(m.id)) {
+              notify(ctx, `colibri: restarting ${m.id} to apply ${a2}...`);
+              stopServerAsync(coli, port).then(() => ensureStarted(m.id, 180000)).then(ok => notify(sctx ?? ctx, ok ? `colibri: ${m.id} restarted` : `colibri: ${m.id} restart FAILED`, ok ? "info" : "error"));
+            }
+            register();
+            return; }
           case "status": return await statusCmd(ctx);
           case "rescan": { reindex(); await allocate(); register(); notify(ctx, `colibri: ${ready.length} model(s) ready, ${raw.length} pending import`); const hint = convertHint(); if (hint) notify(ctx, `colibri: ${hint}`, "warning");
             if (cfg.autoImport !== false && raw.length > 0) { void importQueue(); notify(ctx, `colibri: importing ${raw.map(r => r.id).join(", ")}...`); } return; }
