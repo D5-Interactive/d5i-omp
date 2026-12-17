@@ -1,0 +1,17 @@
+{
+  "ports": {
+    "bonsai-27b": 8792,
+    "flint-q3": 8793,
+    "lfm3-omni-2b": 8791,
+    "qwen3-coder-30b": 8795,
+    "qwen38-flash-next-iq2xs": 8794,
+    "qwen4-35b-iq3": 8790
+  },
+  "owned": {
+    "qwen4-35b-iq3": 47940,
+    "qwen3-coder-30b": 90856,
+    "lfm3-omni-2b": 84867
+  },
+  "lastSessionStartAt": "2026-12-17T22:20:02.652Z",
+  "lastSessionShutdownAt": "2026-12-17T22:19:58.044Z"
+}

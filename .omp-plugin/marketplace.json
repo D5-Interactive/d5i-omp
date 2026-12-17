@@ -1,0 +1,29 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "d5i-omp",
+  "owner": {
+    "name": "D5-Interactive",
+    "email": "team@d5-interactive.com"
+  },
+  "metadata": {
+    "description": "D5-Interactive OMP marketplace",
+    "version": "1.0.0",
+    "pluginRoot": "./plugins"
+  },
+  "plugins": [
+    {
+      "name": "omp-colibri",
+      "description": "Colibri local-server provider for omp: auto-index, auto-import, dynamic multi-server lifecycle, per-model resource/effort config",
+      "source": "./plugins/omp-colibri",
+      "version": "0.1.0",
+      "author": {
+        "name": "dsient"
+      },
+      "homepage": "https://github.com/dsient/omp-colibri",
+      "repository": "https://github.com/dsient/omp-colibri",
+      "license": "MIT",
+      "category": "development",
+      "keywords": ["omp", "colibri", "llm", "local-model", "provider"]
+    }
+  ]
+}

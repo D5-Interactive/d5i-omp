@@ -1,0 +1,35 @@
+{
+  "colibriDir": "/mnt/models/Tools/colibri",
+  "modelsDir": "/mnt/models/Colibri",
+  "basePort": 8790,
+  "stopOnExit": true,
+  "autoImport": true,
+  "prewarm": false,
+  "defaults": {
+    "ram": 8,
+    "reasoning": true
+  },
+  "models": {
+    "qwen4-35b-iq3": {
+      "ram": 24,
+      "ctx": 65536
+    },
+    "lfm3-omni-2b": {
+      "ram": 2,
+      "ctx": 16384
+    },
+    "qwen3-coder-30b": {
+      "ram": 24,
+      "ctx": 32768
+    },
+    "bonsai-27b": {
+      "ctx": 32768
+    },
+    "flint-q3": {
+      "ctx": 32768
+    },
+    "qwen38-flash-next-iq2xs": {
+      "ctx": 32768
+    }
+  }
+}

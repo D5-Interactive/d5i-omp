@@ -1,0 +1,85 @@
+# omp-colibri
+
+[![GitHub release](https://img.shields.io/github/v/release/dsient/omp-colibri?label=release&style=flat-square)](https://github.com/dsient/omp-colibri/releases)
+[![GitHub actions](https://img.shields.io/github/actions/workflow/status/dsient/omp-colibri/release.yml?label=workflow&style=flat-square)](https://github.com/dsient/omp-colibri/actions)
+[![License](https://img.shields.io/github/license/dsient/omp-colibri?style=flat-square)](https://github.com/dsient/omp-colibri/blob/main/LICENSE)
+
+A light, adaptive omp plugin that harnesses the `coli` local-model runtime.
+It indexes coli's help pages and your models directory, auto-imports raw
+GGUFs, starts and stops one `coli serve` per model on demand, and registers
+every model under the `colibri` omp provider with per-model settings.
+Small, direct TypeScript, no dependencies.
+
+## Install
+
+```sh
+git clone https://github.com/dsient/omp-colibri.git ~/Desktop/llm-tools/omp-colibri
+omp plugin link ~/Desktop/llm-tools/omp-colibri
+omp plugin list          # shows omp-colibri
+omp models colibri       # lists every indexed model
+```
+
+Restart omp after linking. Logs: `~/.omp/logs/`.
+
+## Configure (`config.json`)
+
+```jsonc
+{
+  "colibriDir": "/path/to/colibri",
+  "modelsDir": "/path/to/models",
+  "basePort": 8790,
+  "stopOnExit": true,
+  "autoImport": true,
+  "autoUpdate": true,
+  "prewarm": true,
+  "defaults": { "ram": 8, "reasoning": true },
+  "models": {
+    "qwen4-35b-iq3": { "ram": 24, "ctx": 65536 },
+    "lfm3-omni-2b":   { "ram": 4,  "ctx": 16384 }
+  }
+}
+```
+
+Per-model keys (override `defaults`): `ram`, `vram`, `gpu`, `ctx`, `port`,
+`effort`, `reasoning`, `name`, `extraArgs` (JSON array, validated against the
+indexed `coli serve` flags).
+
+## Commands
+
+```sh
+/colibri status                 servers, ports, per-model settings, update state
+/colibri rescan                 re-index models, import raw GGUFs, re-register
+/colibri start <id|all>         start server(s)
+/colibri stop <id|all>          stop server(s)
+/colibri set <id> <key> <val>   e.g. /colibri set qwen4-35b-iq3 ram 16
+/colibri unset <id> <key>       drop an override
+/colibri help <coli-cmd>        indexed coli help, e.g. /colibri help serve
+/colibri update                 check origin and fast-forward this plugin
+```
+
+## How it works
+
+- **Help index**: `coli --help` plus `serve`, `stop`, `import`, `info` sub-helps
+  parsed into `help-cache.json`, rebuilt when coli binary changes (mtime+size).
+  Drives serve-argument gating, `extraArgs` validation, `/colibri help <cmd>`.
+- **Model index**: ready = `config.json` + gguf container. Raw GGUFs auto-imported;
+  raw HF checkpoints reported for manual conversion.
+- **Ports**: forced port -> adopt running server -> remembered port -> first free.
+- **Startup**: registration in factory (before `--model`). Role servers pre-warm;
+  active model starts lazily on first request.
+- **Shutdown**: `stopOnExit` stops only servers this session started.
+- **Self-update**: fetches `origin` at session start, ff-only if behind,
+  reloads config + re-registers. `/colibri update` on demand; `npm run update`.
+
+## Tests
+
+```sh
+npm test
+node --experimental-strip-types test/cmd-check.ts
+```
+
+## Notes
+
+- Roles stay native: `/model` or `modelRoles` in `~/.omp/agent/config.yml`.
+- `coli serve --gpu/--vram` needs CUDA-linked coli; passed only if advertised.
+- Model dirs and colibri's own files never modified by this plugin.
