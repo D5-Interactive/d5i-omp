@@ -1,8 +1,6 @@
 // main.ts - omp-colibri: light harness around the coli executable.
 // Factory order: index -> help -> ports -> register (must finish before omp resolves --model).
-/** @jsxImportSource @oh-my-pi/pi-tui */
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
-import { col, For, signal } from "@oh-my-pi/pi-tui";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { coliPath, mergeModel, loadConfig, saveConfig, parseValue, SERVE_KEYS, GLOBAL_KEYS } from "./config.ts";
@@ -145,7 +143,7 @@ export default async function (pi: ExtensionAPI) {
     lines.push("flags:"); for (const f of Object.values(sub.flags)) lines.push(`  ${formatFlag(f)}`); showView(ctx, `coli help: ${name}`, lines);
   };
 
-  // Interactive settings widget using ctx.ui.custom()
+  // Interactive settings widget using ctx.ui.custom() with pi-tui nodes (non-JSX)
   const showSettingsWidget = (ctx: ExtensionContext, modelId: string | null) => {
     if (!ctx.ui.custom) { return showView(ctx, modelId ? `colibri settings: ${modelId}` : "colibri settings (global)", modelId ? formatModelSettings(ready.find(m => m.id === modelId)!) : formatGlobalSettings()); }
 
@@ -161,7 +159,7 @@ export default async function (pi: ExtensionAPI) {
       const cursor = signal(0);
       const saveAndClose = () => {
         persistCfg();
-        if (!isGlobal) { reindex(); await allocate(); register(); }
+        if (!isGlobal) { reindex(); allocate().then(() => register()); }
         done(undefined);
       };
 
@@ -172,7 +170,6 @@ export default async function (pi: ExtensionAPI) {
           setting.value = !setting.value;
           if (setting.apply) setting.apply(setting.value);
         } else if (setting.type === "number" || setting.type === "string") {
-          // For number/string, we'd need an input dialog - for now just notify
           ctx.ui.notify(`Use /colibri set ${isGlobal ? "" : modelId + " "}${setting.key} <value> to change`, "info");
         }
       };
@@ -200,26 +197,35 @@ export default async function (pi: ExtensionAPI) {
         }
       };
 
-      return (
-        <col onKey={onKey}>
-          <text spans={[{ t: isGlobal ? "colibri: global settings" : `colibri: ${modelId}`, s: "accent strong" }]} />
-          <For each={settings}>
-            {(setting, index) => (
-              <text
-                spans={() => [
-                  { t: index() === cursor() ? "› " : "  ", s: "accent" },
-                  { t: setting.editable ? (setting.type === "boolean" ? (setting.value ? "[x] " : "[ ] ") : "[~] ") : "    " },
-                  { t: setting.label, s: index() === cursor() ? "strong" : undefined },
-                  { t: ` = ${setting.displayValue}`, s: "muted" },
-                ]}
-              />
-            )}
-          </For>
-          <text spans={[{ t: "↑/↓ move · space/enter toggle · esc/q save & close", s: "muted" }]} />
-        </col>
+      // Build pi-tui nodes manually (non-JSX)
+      const { col, For, text, KeyEvent } = pi.pi.tui ?? {};
+      if (!col || !For || !text) { return done(undefined); }
+
+      const rows: any[] = [
+        text({ spans: [{ t: isGlobal ? "colibri: global settings" : `colibri: ${modelId}`, s: "accent strong" }] }),
+      ];
+
+      for (let i = 0; i < settings.length; i++) {
+        const setting = settings[i];
+        rows.push(
+          text({
+            spans: () => [
+              { t: i === cursor() ? "› " : "  ", s: "accent" },
+              { t: setting.editable ? (setting.type === "boolean" ? (setting.value ? "[x] " : "[ ] ") : "[~] ") : "    " },
+              { t: setting.label, s: i === cursor() ? "strong" : undefined },
+              { t: ` = ${setting.displayValue}`, s: "muted" },
+            ],
+          })
+        );
+      }
+
+      rows.push(
+        text({ spans: [{ t: "↑/↓ move · space/enter toggle · esc/q save & close", s: "muted" }] })
       );
+
+      return col({ onKey }, ...rows);
     });
-  };
+  });
 
   // Settings builders
   const buildGlobalSettings = () => {
