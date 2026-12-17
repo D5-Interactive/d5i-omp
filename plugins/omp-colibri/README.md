@@ -3,6 +3,7 @@
 [![GitHub release](https://img.shields.io/github/v/release/dsient/omp-colibri?label=release&style=flat-square)](https://github.com/dsient/omp-colibri/releases)
 [![GitHub actions](https://img.shields.io/github/actions/workflow/status/dsient/omp-colibri/release.yml?label=workflow&style=flat-square)](https://github.com/dsient/omp-colibri/actions)
 [![License](https://img.shields.io/github/license/dsient/omp-colibri?style=flat-square)](https://github.com/dsient/omp-colibri/blob/main/LICENSE)
+[![Marketplace](https://img.shields.io/badge/marketplace-d5i--omp-blue?style=flat-square)](https://github.com/D5-Interactive/d5i-omp)
 
 A light, adaptive omp plugin that harnesses the `coli` local-model runtime.
 It indexes coli's help pages and your models directory, auto-imports raw
@@ -11,6 +12,15 @@ every model under the `colibri` omp provider with per-model settings.
 Small, direct TypeScript, no dependencies.
 
 ## Install
+
+### From marketplace (recommended)
+
+```sh
+omp plugin marketplace add D5-Interactive/d5i-omp
+omp plugin install omp-colibri@d5i-omp
+```
+
+### Local development
 
 ```sh
 git clone https://github.com/dsient/omp-colibri.git ~/Desktop/llm-tools/omp-colibri
@@ -53,7 +63,7 @@ indexed `coli serve` flags).
 /colibri stop <id|all>          stop server(s)
 /colibri set <id> <key> <val>   e.g. /colibri set qwen4-35b-iq3 ram 16
 /colibri unset <id> <key>       drop an override
-/colibri help <coli-cmd>        indexed coli help, e.g. /colibri help serve
+/colibri help [coli-cmd]        this page, or indexed coli help (e.g. help serve)
 /colibri update                 check origin and fast-forward this plugin
 ```
 

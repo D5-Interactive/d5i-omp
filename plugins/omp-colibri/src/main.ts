@@ -157,7 +157,9 @@ export default async function (pi: ExtensionAPI) {
   pi.registerCommand("colibri", {
     description: "Manage colibri servers: status, start/stop, import, per-model settings",
     handler: async (args: string, ctx: any) => {
-      const parts = args.trim().split(/\s+/).filter(Boolean); const [cmd, a1, a2, ...rest] = parts;
+      const parts = args.trim().split(/\s+/).filter(Boolean);
+      if (parts.includes("--help") || parts.includes("-h")) return usage(ctx);
+      const [cmd, a1, a2, ...rest] = parts;
       try {
         switch (cmd) {
           case undefined: return usage(ctx);
