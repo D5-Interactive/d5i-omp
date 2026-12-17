@@ -14,17 +14,17 @@ omp plugin marketplace add D5-Interactive/d5i-omp
 
 | Plugin | Description |
 |--------|-------------|
-| [omp-colibri](plugins/omp-colibri) | Colibri local-server provider for omp: auto-index, auto-import, dynamic multi-server lifecycle, per-model resource/effort config |
+| [colibri](plugins/colibri) | Colibri local-server provider for omp: auto-index, auto-import, dynamic multi-server lifecycle, per-model resource/effort config |
 
 ## Install a plugin
 
 ```sh
-omp plugin install omp-colibri@d5i-omp
+omp plugin install colibri@d5i-omp
 ```
 
 Inside omp:
 ```
 /marketplace add D5-Interactive/d5i-omp
-/marketplace install omp-colibri@d5i-omp
+/marketplace install colibri@d5i-omp
 /reload-plugins
 ```

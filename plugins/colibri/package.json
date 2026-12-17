@@ -1,10 +1,10 @@
 {
-  "name": "omp-colibri",
+  "name": "colibri",
   "version": "0.1.0",
   "type": "module",
   "description": "Colibri local-server provider for omp: auto-index, auto-import, dynamic multi-server lifecycle, per-model resource/effort config",
   "scripts": {
-    "update": "git pull --ff-only origin main",
+    "update": "git -C $(git rev-parse --show-toplevel) pull --ff-only origin main",
     "test": "node --experimental-strip-types test/help-check.ts"
   },
   "omp": {

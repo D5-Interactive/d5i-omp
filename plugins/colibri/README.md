@@ -1,8 +1,8 @@
-# omp-colibri
+# colibri
 
-[![GitHub release](https://img.shields.io/github/v/release/dsient/omp-colibri?label=release&style=flat-square)](https://github.com/dsient/omp-colibri/releases)
-[![GitHub actions](https://img.shields.io/github/actions/workflow/status/dsient/omp-colibri/release.yml?label=workflow&style=flat-square)](https://github.com/dsient/omp-colibri/actions)
-[![License](https://img.shields.io/github/license/dsient/omp-colibri?style=flat-square)](https://github.com/dsient/omp-colibri/blob/main/LICENSE)
+[![GitHub release](https://img.shields.io/github/v/release/D5-Interactive/d5i-omp?label=release&style=flat-square)](https://github.com/D5-Interactive/d5i-omp/releases)
+[![GitHub actions](https://img.shields.io/github/actions/workflow/status/D5-Interactive/d5i-omp/release.yml?label=workflow&style=flat-square)](https://github.com/D5-Interactive/d5i-omp/actions)
+[![License](https://img.shields.io/github/license/D5-Interactive/d5i-omp?style=flat-square)](https://github.com/D5-Interactive/d5i-omp/blob/main/LICENSE)
 [![Marketplace](https://img.shields.io/badge/marketplace-d5i--omp-blue?style=flat-square)](https://github.com/D5-Interactive/d5i-omp)
 
 A light, adaptive omp plugin that harnesses the `coli` local-model runtime.
@@ -17,15 +17,15 @@ Small, direct TypeScript, no dependencies.
 
 ```sh
 omp plugin marketplace add D5-Interactive/d5i-omp
-omp plugin install omp-colibri@d5i-omp
+omp plugin install colibri@d5i-omp
 ```
 
 ### Local development
 
 ```sh
-git clone https://github.com/dsient/omp-colibri.git ~/Desktop/llm-tools/omp-colibri
-omp plugin link ~/Desktop/llm-tools/omp-colibri
-omp plugin list          # shows omp-colibri
+git clone https://github.com/D5-Interactive/d5i-omp.git ~/Desktop/llm-tools/d5i-omp
+omp plugin link ~/Desktop/llm-tools/d5i-omp/plugins/colibri
+omp plugin list          # shows colibri
 omp models colibri       # lists every indexed model
 ```
 

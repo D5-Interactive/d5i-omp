@@ -10,8 +10,8 @@
   "owned": {
     "qwen4-35b-iq3": 47940,
     "qwen3-coder-30b": 90856,
-    "lfm3-omni-2b": 84867
+    "lfm3-omni-2b": 99945
   },
-  "lastSessionStartAt": "2026-12-17T22:20:02.652Z",
-  "lastSessionShutdownAt": "2026-12-17T22:19:58.044Z"
+  "lastSessionStartAt": "2026-12-17T22:50:28.407Z",
+  "lastSessionShutdownAt": "2026-12-17T22:50:35.710Z"
 }

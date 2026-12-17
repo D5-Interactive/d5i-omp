@@ -12,15 +12,15 @@
   },
   "plugins": [
     {
-      "name": "omp-colibri",
+      "name": "colibri",
       "description": "Colibri local-server provider for omp: auto-index, auto-import, dynamic multi-server lifecycle, per-model resource/effort config",
-      "source": "./plugins/omp-colibri",
+      "source": "./plugins/colibri",
       "version": "0.1.0",
       "author": {
         "name": "dsient"
       },
-      "homepage": "https://github.com/dsient/omp-colibri",
-      "repository": "https://github.com/dsient/omp-colibri",
+      "homepage": "https://github.com/D5-Interactive/d5i-omp",
+      "repository": "https://github.com/D5-Interactive/d5i-omp",
       "license": "MIT",
       "category": "development",
       "keywords": ["omp", "colibri", "llm", "local-model", "provider"]
