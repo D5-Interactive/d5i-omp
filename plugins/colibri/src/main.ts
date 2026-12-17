@@ -112,16 +112,25 @@ export default async function (pi: ExtensionAPI) {
   try { (pi as any).registerMessageRenderer?.("colibri-view", (msg: any) => {
     const d = msg?.details ?? msg?.data ?? {}; const lines: string[] = Array.isArray(d.lines) ? d.lines.map(String) : typeof msg?.content === "string" ? msg.content.split("\n") : [];
     return { render: (width: number) => [`**${d.title ?? "colibri"}**`, "", ...lines].map(l => l.slice(0, width)) }; });
+    (pi as any).registerMessageRenderer?.("colibri-settings", (msg: any) => {
+      const d = msg?.details ?? msg?.data ?? {}; const modelId = d.modelId as string | null;
+      const lines: string[] = modelId
+        ? formatModelSettings(ready.find(m => m.id === modelId)!)
+        : formatGlobalSettings();
+      return { render: (width: number) => [`**${modelId ? `colibri: ${modelId}` : "colibri settings (global)"}**`, "", ...lines].map(l => l.slice(0, width)) }; });
   } catch {}
 
   const usage = (ctx: any) => showView(ctx, "colibri help", ["/colibri - manage colibri model servers","","commands:",
     "  status                 servers, ports, settings, live t/s, update state","  rescan                 re-index models dir, import raw GGUFs, re-register",
     "  start <id|all>         start server(s)","  stop <id|all>          stop server(s)",
-    "  logs <id>              last 20 lines of the server log","  settings <id> <cpu|ramLimit> <val>  set cpu threads or ram limit (GB)",
+    "  logs <id>              last 20 lines of the server log",
+    "  settings               show global settings widget",
+    "  settings <id>          show per-model settings widget",
+    "  settings <id> <k> <v>  set cpu or ramLimit (legacy CLI)",
     "  set <key> <val>        global keys: colibriDir modelsDir basePort stopOnExit autoImport autoUpdate prewarm",
     "  set <id> <key> <val>   model keys: ram vram ramLimit gpu ctx cpu port effort reasoning name extraArgs",
     "  unset <id> <key>       remove a per-model override","  help [coli-cmd]        this page, or indexed coli help (e.g. help serve)","  update                 check origin and fast-forward this plugin","",
-    "examples:","  /colibri set colibriDir /mnt/models/Tools/colibri","  /colibri set modelsDir /mnt/models/Colibri","  /colibri set lfm3-omni-2b ram 4","  /colibri settings lfm3-omni-2b cpu 8","  /colibri settings lfm3-omni-2b ramLimit 16","  /colibri start lfm3-omni-2b", ...(help ? [`","coli commands (${Object.keys(help.commands).length}): ${Object.keys(help.commands).join(" ")}`] : [])]);
+    "examples:","  /colibri set colibriDir /mnt/models/Tools/colibri","  /colibri set modelsDir /mnt/models/Colibri","  /colibri set lfm3-omni-2b ram 4","  /colibri settings                  # global widget","  /colibri settings lfm3-omni-2b       # model widget","  /colibri settings lfm3-omni-2b cpu 8","  /colibri settings lfm3-omni-2b ramLimit 16","  /colibri start lfm3-omni-2b", ...(help ? [`","coli commands (${Object.keys(help.commands).length}): ${Object.keys(help.commands).join(" ")}`] : [])]);
 
   const coliHelpCmd = async (ctx: any, name: string) => {
     const coli = coliPath(cfg); if (!help || !coli) return notify(ctx, "colibri: coli help not loaded", "warning");
@@ -132,15 +141,84 @@ export default async function (pi: ExtensionAPI) {
     lines.push("flags:"); for (const f of Object.values(sub.flags)) lines.push(`  ${formatFlag(f)}`); showView(ctx, `coli help: ${name}`, lines);
   };
 
+  const showSettingsWidget = (ctx: any, modelId: string | null) => {
+    try {
+      (pi as any).appendEntry?.("colibri-settings", { modelId, cfg, ready, ports, modelCfg, roleRefs: roleRefs() });
+    } catch {
+      notify(ctx, "colibri: widget not supported in this omp version", "warning");
+      if (modelId) {
+        const m = ready.find(x => x.id === modelId);
+        if (m) showView(ctx, `colibri settings: ${modelId}`, formatModelSettings(m));
+        else notify(ctx, `colibri: unknown model "${modelId}"`, "error");
+      } else {
+        showView(ctx, "colibri settings (global)", formatGlobalSettings());
+      }
+    }
+  };
+
+  const formatGlobalSettings = (): string[] => {
+    const lines = [
+      `colibriDir: ${cfg.colibriDir || "(unset)"}`,
+      `modelsDir: ${cfg.modelsDir || "(unset)"}`,
+      `basePort: ${cfg.basePort ?? 8790}`,
+      `stopOnExit: ${cfg.stopOnExit !== false}`,
+      `autoImport: ${cfg.autoImport !== false}`,
+      `autoUpdate: ${cfg.autoUpdate !== false}`,
+      `prewarm: ${cfg.prewarm !== false}`,
+      `defaults: ram=${cfg.defaults?.ram ?? 8}G, reasoning=${cfg.defaults?.reasoning !== false}`,
+    ];
+    const roleModels = roleRefs();
+    if (roleModels.length) lines.push(`role models: ${roleModels.join(", ")}`);
+    return lines;
+  };
+
+  const formatModelSettings = (m: IndexedModel): string[] => {
+    const mc = modelCfg(m.id); const port = ports[m.id];
+    const lines = [
+      `id: ${m.id}`,
+      `port: ${port ?? "(auto)"}`,
+      `dir: ${m.dir}`,
+      `contextLength: ${m.contextLength ?? "?"}`,
+      `vision: ${m.mmproj ? "yes" : "no"}`,
+      `ram: ${mc.ram ?? cfg.defaults?.ram ?? 8}G`,
+      `vram: ${mc.vram ?? "auto"}`,
+      `ramLimit: ${mc.ramLimit ?? "unlimited"}`,
+      `cpu: ${mc.cpu ?? "auto"}`,
+      `gpu: ${mc.gpu ?? "auto"}`,
+      `ctx: ${mc.ctx ?? m.contextLength ?? "?"}`,
+      `effort: ${mc.effort ?? "auto"}`,
+      `reasoning: ${mc.reasoning !== false}`,
+      `name: ${mc.name ?? m.id}`,
+      `extraArgs: ${mc.extraArgs ? JSON.stringify(mc.extraArgs) : "[]"}`,
+    ];
+    if (port) {
+      const state = state.owned[m.id] ? "owned (we started)" : "external";
+      lines.push(`server: ${state}`);
+    }
+    return lines;
+  };
+
   const statusCmd = async (ctx: any) => {
     const lines: string[] = [`colibri: ${cfg.colibriDir || "(colibriDir unset)"} | models: ${cfg.modelsDir || "(modelsDir unset)"}`];
     if (configError) lines.push(`CONFIG ERROR: ${configError}`);
     if (!coliPath(cfg) && !configError) lines.push(`coli executable not found under ${cfg.colibriDir}`);
-    for (const m of ready) {
+
+    // Concurrent probes: 300ms each, all models in parallel
+    const STATUS_TIMEOUT = 300;
+    const results = await Promise.all(ready.map(async (m) => {
       const mc = modelCfg(m.id); const port = ports[m.id];
-      const up = port != null && (await probeModels(port,500)).includes(m.id);
-      const speed = up ? await fetchSpeed(port!) : null;
-      const state = up ? await fetchModelState(port!, m.id) : null;
+      if (!port) return { m, mc, port, up: false, speed: null as Speed | null, state: null as ModelState | null };
+      const [ids, speed, state] = await Promise.all([
+        probeModels(port, STATUS_TIMEOUT),
+        fetchSpeed(port, STATUS_TIMEOUT),
+        fetchModelState(port, m.id, STATUS_TIMEOUT),
+      ]);
+      const up = ids.includes(m.id);
+      return { m, mc, port, up, speed: up ? speed : null, state: up ? state : null };
+    }));
+
+    for (const r of results) {
+      const { m, mc, port, up, speed, state } = r;
       const statusStr = state ? ` [${state.status}${state.tps != null ? ` ${state.tps}t/s` : ""}${state.cpuPercent != null ? ` cpu${state.cpuPercent}%` : ""}${state.ramUsedGB != null ? ` ram${state.ramUsedGB}G` : ""}${state.vramUsedGB != null ? ` vram${state.vramUsedGB}G` : ""}${state.contextUsed != null && state.contextTotal != null ? ` ctx${state.contextUsed}/${state.contextTotal}` : ""}]` : "";
       const flags = [`port=${port ?? "?"}`, up ? "UP" : "down", speed ? `t/s=${speed.tps ?? "-"}` : null,
         mc.ram != null ? `ram=${mc.ram}G` : null, mc.vram != null ? `vram=${mc.vram}G` : null, mc.ramLimit != null ? `ramLimit=${mc.ramLimit}G` : null,
@@ -177,7 +255,11 @@ export default async function (pi: ExtensionAPI) {
             if (!existsSync(logPath)) return notify(ctx, `colibri: no log yet at ${logPath}`, "warning");
             showView(ctx, `log: ${a1}`, readFileSync(logPath,"utf8").split("\n").filter(l => l.trim()).slice(-20)); return; }
           case "settings": {
-            if (!a1 || !a2 || rest.length === 0) return usage(ctx);
+            // Widget popup: /colibri settings [model-id] [key] [value]
+            // No args = global settings widget; model-id only = per-model widget; all three = set value
+            if (!a1) { return showSettingsWidget(ctx, null); }
+            if (!a2) { return showSettingsWidget(ctx, a1); }
+            if (rest.length === 0) { return showSettingsWidget(ctx, a1); }
             const m = requireReady(ctx, a1); if (!m) return;
             if (!["cpu", "ramLimit"].includes(a2)) return notify(ctx, `colibri: settings key must be cpu or ramLimit`, "error");
             const parsed = parseValue(a2, rest.join(" "));
